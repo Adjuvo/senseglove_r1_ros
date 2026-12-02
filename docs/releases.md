@@ -1,5 +1,10 @@
 # Releases
 
+# v0.1.3
+- `r1_pro_manager` now subclasses the non-pro version `R1Manager`; it publishes both `r1_msgs/R1GloveStates` and `r1_pro_msgs/R1ProGloveStates`
+- Removed redundant `R1ForceCommands.msg`; force commands now solely from `r1_msgs`
+- Deduplicated `r1_ros`/`r1_pro_ros` test fixtures into a shared `r1_ros/r1_ros/tests/testing.py` module
+
 # v0.1.1
 - ROS-param: "DeviceID:handedness" pair for connected gloves
 
