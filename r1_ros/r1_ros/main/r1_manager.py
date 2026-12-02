@@ -14,6 +14,7 @@ Parameters:
 """
 
 import traceback
+
 import numpy as np
 
 import rclpy
@@ -26,13 +27,15 @@ from geometry_msgs.msg import Point, Quaternion
 
 from SG_API import SG_main, SG_types as SG_T
 
-from r1_msgs.msg import R1GloveState, R1ForceCommands
+from r1_msgs.msg import R1GloveStates, R1ForceCommands
 
 FINGER_NAMES = ['thumb', 'index', 'middle', 'ring', 'pinky']
 
 class R1Manager(Node):
+    NODE_NAME = 'r1_manager'
+
     def __init__(self, use_best_effort_qos: bool = False):
-        super().__init__('r1_manager')
+        super().__init__(self.NODE_NAME)
         self.get_logger().info(f"Initializing: {self.get_name()}")
 
         # Parameters
@@ -74,16 +77,10 @@ class R1Manager(Node):
             else:
                 SG_main.set_filter(device_id, SG_T.Filter_type.OFF, 0)
 
-            state_pub = self.create_publisher(
-                R1GloveState,
-                f"/r1/glove{device_id}/glove_states",
-                qos,
-            )
-
             force_sub = self.create_subscription(
                 R1ForceCommands,
                 f"/r1/glove{device_id}/force_commands",
-                lambda msg, device_id=device_id: self._force_callback(device_id, msg),  
+                lambda msg, device_id=device_id: self._force_callback(device_id, msg),
                 qos,
             )
 
@@ -93,13 +90,15 @@ class R1Manager(Node):
 
             nr_fingers_force = SG_main.nr_of_fingers_force(device_id)
 
-            self._devices.append({
+            device = {
                 'device_id':        device_id,
                 'handedness':       handedness_str,
-                'state_pub':        state_pub,
                 'force_sub':        force_sub,
                 'nr_fingers_force': nr_fingers_force,
-            })
+            }
+
+            device.update(self._create_state_publishers(device_id, qos))
+            self._devices.append(device)
 
             self.get_logger().info(f"Initialized R1 [{handedness_str}] device_id={device_id}")
 
@@ -116,6 +115,16 @@ class R1Manager(Node):
         self._shutting_down = False
         SG_main.subscr_r1_data_callback(self._on_new_data)
 
+    def _create_state_publishers(self, device_id: int, qos: QoSProfile) -> dict:
+        """Returns the publisher(s) to store on the device record."""
+        return {
+            'state_pub': self.create_publisher(
+                R1GloveStates,
+                f"/r1/glove{device_id}/glove_states",
+                qos,
+            ),
+        }
+
     def _on_new_data(self, device_id: int):
         if self._shutting_down or not rclpy.ok():
             return
@@ -123,19 +132,19 @@ class R1Manager(Node):
         device = self._device_map.get(device_id)
         if device is None:
             return
-        
-        state_msg = self._build_state_msg(device_id)
-        device['state_pub'].publish(state_msg)
 
-    def _build_state_msg(self, device_id: int) -> R1GloveState:
-        state_msg = R1GloveState()
-        state_msg.header.stamp = self.get_clock().now().to_msg()
-        state_msg.finger_names = FINGER_NAMES
+        self._publish_state(device, device_id)
+
+    def _publish_state(self, device: dict, device_id: int):
+        device['state_pub'].publish(self._build_states_msg(device_id))
+
+    def _build_states_msg(self, device_id: int) -> R1GloveStates:
+        msg = R1GloveStates()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.finger_names = FINGER_NAMES
 
         # Joint angles
-        angles_rad = SG_main.get_exo_angles_rad(device_id)
-        angles_rad_array = np.array(angles_rad)
-
+        angles_rad_array = np.array(SG_main.get_exo_angles_rad(device_id))
         joint_array = Float64MultiArray()
         joint_array.layout = MultiArrayLayout(
             dim=[
@@ -144,17 +153,16 @@ class R1Manager(Node):
             ],
             data_offset=0
         )
-
         joint_array.data = angles_rad_array.flatten().tolist()
-        state_msg.joint_angles = joint_array        
+        msg.joint_angles = joint_array
 
         # Fingertip positions and orientations
         finger_tip_pos, finger_tip_rot = SG_main.get_fingertips_pos_rot(device_id)
-        state_msg.finger_tip_positions = [Point(x=p[0], y=p[1], z=p[2]) for p in finger_tip_pos]
-        state_msg.finger_tip_orientations = [Quaternion(x=q[0], y=q[1], z=q[2], w=q[3]) for q in finger_tip_rot]
+        msg.finger_tip_positions = [Point(x=p[0], y=p[1], z=p[2]) for p in finger_tip_pos]
+        msg.finger_tip_orientations = [Quaternion(x=q[0], y=q[1], z=q[2], w=q[3]) for q in finger_tip_rot]
 
         # Finger distances: thumb to [index, middle, ring, pinky]
-        state_msg.finger_distances = [float(x) for x in SG_main.get_fingertip_distances(device_id)]
+        msg.finger_distances = [float(x) for x in SG_main.get_fingertip_distances(device_id)]
 
         joint_distances_array = np.array(SG_main.get_thumb_to_finger_joint_distances(device_id))
         joint_distances_msg = Float64MultiArray()
@@ -166,27 +174,27 @@ class R1Manager(Node):
             data_offset=0
         )
         joint_distances_msg.data = joint_distances_array.flatten().tolist()
-        state_msg.finger_joint_distances = joint_distances_msg
+        msg.finger_joint_distances = joint_distances_msg
 
         # Percentage Bent (0-10000)
         flexion_perc_bents, abduction_perc_bents = SG_main.get_percentage_bents(device_id)
-        state_msg.percentage_bents = [float(x) for x in [*flexion_perc_bents, *abduction_perc_bents]]
+        msg.percentage_bents = [float(x) for x in [*flexion_perc_bents, *abduction_perc_bents]]
 
         # Sensed forces (thumb, index, middle, ring)
-        state_msg.sensed_forces = [float(x) for x in SG_main.get_forces_sensed(device_id)]
+        msg.sensed_forces = [float(x) for x in SG_main.get_forces_sensed(device_id)]
 
-        return state_msg
+        return msg
 
-    def _force_callback(self, device_id: int, msg: R1ForceCommands):
+    def _force_callback(self, device_id: int, msg):
         device = self._device_map.get(device_id)
         if device is None:
             return
-        
+
         force_values = list(msg.force_values)
         if len(force_values) != device['nr_fingers_force']:
             self.get_logger().warn(f"Got {len(force_values)} force values, expected {device['nr_fingers_force']}. Skipping.")
             return
-        
+
         try:
             SG_main.set_force_goals(device_id=device_id, force_goals=force_values)
         except Exception:
@@ -194,7 +202,7 @@ class R1Manager(Node):
 
     def destroy_node(self):
         self._shutting_down = True
-        self.get_logger().info("Shutting down R1Manager...")
+        self.get_logger().info(f"Shutting down {self.get_name()}...")
         super().destroy_node()
 
 def main(args=None):

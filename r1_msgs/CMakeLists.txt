@@ -3,7 +3,7 @@
 cmake_minimum_required(VERSION 3.16...3.25)
 
 project(r1_msgs
-        VERSION 0.1.0
+        VERSION 0.1.3
         DESCRIPTION "Custom msg types for R1"
         HOMEPAGE_URL "https://senseglove.com"
         LANGUAGES C CXX
@@ -24,7 +24,7 @@ find_package(builtin_interfaces REQUIRED)
 
 # Generate Messages & Services
 rosidl_generate_interfaces(${PROJECT_NAME}
-  "msg/R1GloveState.msg"
+  "msg/R1GloveStates.msg"
   "msg/R1ForceCommands.msg"
   DEPENDENCIES std_msgs geometry_msgs trajectory_msgs builtin_interfaces
 )

@@ -2,7 +2,7 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
     <name>r1_ros</name>
-    <version>0.1.0</version>
+    <version>0.1.3</version>
     <description> Python Package for R1 Manager, Haptics and others </description>
     <maintainer email="akshay@senseglove.com">Akshay Radhamohan Menon</maintainer>
     <license>MIT</license>
@@ -19,6 +19,7 @@
     <exec_depend>r1_msgs</exec_depend>
     <exec_depend>launch</exec_depend>
     <exec_depend>launch_ros</exec_depend>
+    <exec_depend>SG_API</exec_depend>
 
     <!-- Testing (pytest - optional) -->
     <test_depend>pytest</test_depend>

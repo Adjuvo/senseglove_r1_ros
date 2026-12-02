@@ -6,7 +6,7 @@ package_name = 'r1_ros'
 
 setup(
     name=package_name,
-    version='0.1.0',
+    version='0.1.3',
     description='R1 interaction nodes',
     url='https://senseglove.com',
     author='Akshay Radhamohan Menon',
@@ -16,6 +16,7 @@ setup(
         package_name,
         f'{package_name}.haptics',
         f'{package_name}.main',
+        f'{package_name}.tests',
     ],
     package_dir={'': '.'},
     package_data={f'{package_name}.haptics': ['tacto_generic.bin']},
